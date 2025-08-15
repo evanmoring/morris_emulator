@@ -5,8 +5,11 @@
 
 // https://dpvipracollege.in/wp-content/uploads/2023/01/Digital-Logic-Computer-Design.pdf
 
+#define MEM_SIZE 4096
+#define DEBUG 1
+
 // memory unit
-int16_t mu[4096];
+int16_t mu[MEM_SIZE];
 // program control register 12 bits 
 int16_t pc_r; 
 // accumulator register
@@ -45,10 +48,33 @@ Point* asdf(Point* point){
     return point;
 }
 
+void print_bits(int to_print, int bits){
+    for(int i = bits - 1 ; i >= 0; i--){
+        printf("%d", (to_print >> i) & 1);
+    }
+    printf("\n");
+}
+
+
 void log_all(){
-    printf("pc_r:   %d\n"   , pc_r);
-    printf("a_r:    %d\n"   , a_r);
-    printf("e_ff:   %d\n"   , e_ff);
+    printf("\n\nPROGRAM CONTROL REGISTER pc_r:\n0x%04X\n", pc_r);
+    printf("\nPROGRAM:\n");
+    int context = 3;
+    for(int i = pc_r - context; i < pc_r + context; i++){
+        if(i>= 0 && i < MEM_SIZE){
+            printf("%04x", i);
+            if(i == pc_r){
+                printf("->");
+            }
+            else{
+                printf("  ");
+            }
+            printf("0x%04X\n", mu[i]);
+        }
+    }
+    printf("\nACCUMULATOR REGISTER a_r:\n0x%04X\n"   , a_r);
+    print_bits(a_r, 16);
+    printf("\nEXTENDED BIT (ACC CARRY) e_ff:\n%01X\n"   , e_ff);
 }
 
 // page 466
@@ -152,6 +178,7 @@ void SZE(){
 }
 
 void HLT(){
+    log_all();
     exit(0);
 }
 
@@ -175,14 +202,6 @@ void SKO(){
 
 void OUT(){
     output_r = a_r & 255;
-}
-
-void print_bits(int to_print, int bits){
-    printf("%d\n", bits);
-    for(int i = bits - 1 ; i >= 0; i--){
-        printf("%d", (to_print >> i) & 1);
-    }
-    printf("\n");
 }
 
 void test_SHR(){
@@ -211,59 +230,117 @@ void test_SHL(){
     assert(e_ff == 0);
 }
 
+void initialize(char* fn){
+    FILE *fptr;
+    fptr = fopen(fn, "rb");
+    size_t read_size = fread(mu, 2, MEM_SIZE, fptr);
+    fclose(fptr);
+}
+
+void initialize_dummy(){
+    mu[0x100] = 10;
+    mu[0x101] = 5;
+    mu[0] = 0x1100; // ADD 0x100
+    mu[1] = 0x1101; // ADD 0x101
+    mu[2] = 0x6001; // HLT
+}
+
+void higher_codes(){
+    int ci = mu[pc_r];
+    switch(ci){
+        case 0x6800:
+            CLA();
+            break;
+        case 0x6400:
+            CLE(); 
+            break; 
+        case 0x6200:
+            CMA();
+            break;
+        case 0x6100:
+            CME();
+        case 0x6080:
+            SHR();
+            break;
+        case 0x6040:
+            SHL();
+            break;
+        case 0x6020:
+            INC();
+            break;
+        case 0x6010:
+            SPA();
+            break;
+        case 0x6008:
+            SNA();
+            break;
+        case 0x6004: 
+            SZA();
+            break;
+        case 0x6002:
+            SZE();
+            break;
+        case 0x6001:
+            HLT();
+            break;
+        case 0x7800:
+            SKI();
+            break;
+        case 0x7400:
+            INP();
+            break;
+        case 0x7200:
+            SKO();
+            break;
+        case 0x7100:
+            OUT();
+            break;
+    }
+}
+
+void process_line(){
+    int ci = mu[pc_r] >> 12;
+    int mem = mu[pc_r] & 0x0FFF;
+    switch(ci){
+        case 0:
+            AND(mem);
+            break;
+        case 1:
+            ADD(mem);
+            break;
+        case 2:
+            STO(mem);
+            break;
+        case 3:
+            ISZ(mem);
+            break;
+        case 4:
+            BSB(mem);
+            break;
+        case 5:
+            BUN(mem);
+            break;
+        case 6:
+            higher_codes();
+            break;
+        case 7:
+            higher_codes();
+            break;
+    }
+}
+
 int main(){
-    test_SHR();
-    test_SHL();
-    return 0;
-    int ex_a;
-    int* example_a = &ex_a;
-    printf("%p\n", example_a);
-    int ex_b[1000];
-    int* example_b = &ex_b[0];
-    printf("A:  %p B: %p\n", example_a, example_b);
-    printf("differences: %ld\n", example_a - example_b);
-    int ex_c[1000];
-    int* example_c = &ex_c[0];
-    printf("A:  %p C: %p\n", example_a, example_c);
-    printf("differences: %ld\n", example_a - example_c);
-
-    if(example_a > example_b){
-        printf("stack is shrinking");
+    initialize("a.mano");
+    while(1){
+        if(pc_r >= MEM_SIZE){
+            return 1;
+        }
+        process_line();
+        //log_all();
+        //next instruction
+        pc_r++;
     }
-    else{
-        printf("stack is growing");
-    }
+    //test_SHR();
+    //test_SHL();
     return 0;
-    int16_t sa= 0xfff0;
-    sa = sa >> 15;
-    printf("%X\n", sa);
-    printf("%d\n", sa);
-    sa = ~sa++;
-    sa ++;
-    printf("%X\n", sa);
-    printf("%d\n", sa);
-    sa = ~sa;
-    sa ++;
-    int16_t sb = 0xfff0;
-    int16_t sc = sa + sb;
-    printf("%X\n", sa);
-    printf("%d\n", sa);
-    return 0;
-    Point point;
-    point.x = 1;
-    
-    point.y = 2;
-    int a, b;
-    printf("Size of int8_t: %zu bytes\n", sizeof(int8_t));
-    a = 1;
-    b = 2;
-    int* p = &a;
-    int* p2 = &b;
-    printf("Value at address: %p\n", p2);
-    Point* point_p = asdf(&point);
-
-    // assign point to the value point_p is pointing to
-    point = *point_p;
-    printf("x: %d\n", point.x);
-    return a + b;
 }
