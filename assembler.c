@@ -37,15 +37,21 @@ int16_t handle_memory_line(char * full_string, char * asdf){
     return o;
 }
 
-int main(){
+int main(int argc, char *argv[]){
+
+    if(argc != 3){
+        printf("Takes two arguments: input file path and output filepath\n");
+    }
+
     FILE *fptr;
     FILE *optr;
-    fptr = fopen("example.asm", "r");
+    // TODO validate file
+    fptr = fopen(argv[1], "r");
     if(!optr){
         printf("\nCouldn't create file");
         return 1;
     }
-    optr = fopen("a.mano", "wb");
+    optr = fopen(argv[2], "wb");
     
     char buf[100];
     char inst_buf[4];
@@ -95,6 +101,18 @@ int main(){
         }
         else if(!strcmp(inst_buf, "HLT")){
             to_write = 0x6001;
+        }
+        else if(!strcmp(inst_buf, "SKI")){
+            to_write = 0x7800;
+        }
+        else if(!strcmp(inst_buf, "INP")){
+            to_write = 0x7400;
+        }
+        else if(!strcmp(inst_buf, "SKO")){
+            to_write = 0x7200;
+        }
+        else if(!strcmp(inst_buf, "OUT")){
+            to_write = 0x7100;
         }
         else{
             to_write = handle_memory_line(buf, inst_buf);
