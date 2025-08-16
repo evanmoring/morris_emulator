@@ -2,11 +2,19 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <assert.h>
+#include <pthread.h>
+#include <unistd.h>
+#include <sys/time.h>
 
 // https://dpvipracollege.in/wp-content/uploads/2023/01/Digital-Logic-Computer-Design.pdf
 
 #define MEM_SIZE 4096
 #define DEBUG 1
+#define CLOCK_HZ 1000
+#define TICK_LENGTH 1000000 / CLOCK_HZ
+
+pthread_t input_thread;
+long int last_tick;
 
 // memory unit
 int16_t mu[MEM_SIZE];
@@ -36,7 +44,6 @@ int8_t e_ff;
 // BSB M 4 branch to subroutine
 // BUN M 5 branch unconditionally
 
-
 typedef struct {
     int x;
     int y;
@@ -54,7 +61,6 @@ void print_bits(int to_print, int bits){
     }
     printf("\n");
 }
-
 
 void log_all(){
     printf("\n\nPROGRAM CONTROL REGISTER pc_r:\n0x%04X\n", pc_r);
@@ -75,6 +81,15 @@ void log_all(){
     printf("\nACCUMULATOR REGISTER a_r:\n0x%04X\n"   , a_r);
     print_bits(a_r, 16);
     printf("\nEXTENDED BIT (ACC CARRY) e_ff:\n%01X\n"   , e_ff);
+}
+
+void* input_handler(){
+    while (1){
+        scanf("%2hX", &input_r);
+        // set enable bit
+        input_r = input_r | 0x0100; 
+        printf("Accepted value: %04X\n", input_r);
+    }
 }
 
 // page 466
@@ -106,7 +121,7 @@ void BSB(int ma){
 }
 
 void BUN(int ma){
-    pc_r = ma;
+    pc_r = ma - 1; // we're incrementing this after so add 1
 }
 
 void STO(int ma){
@@ -178,13 +193,14 @@ void SZE(){
 }
 
 void HLT(){
-    log_all();
+    //log_all();
+    pthread_cancel(input_thread);
     exit(0);
 }
 
 // pg 471, input / output
 void SKI(){
-    if(input_r>>9){
+    if(input_r>>8){
         pc_r += 1;
     }
 }
@@ -202,6 +218,7 @@ void SKO(){
 
 void OUT(){
     output_r = a_r & 255;
+    printf("OUTPUT %04X\n", output_r);
 }
 
 void test_SHR(){
@@ -232,6 +249,7 @@ void test_SHL(){
 
 void initialize(char* fn){
     FILE *fptr;
+    // TODO validate file for length
     fptr = fopen(fn, "rb");
     size_t read_size = fread(mu, 2, MEM_SIZE, fptr);
     fclose(fptr);
@@ -298,7 +316,19 @@ void higher_codes(){
     }
 }
 
+long int get_usec(){
+    struct timeval rawtime;
+    gettimeofday(&rawtime, NULL);
+    return rawtime.tv_sec * 1000000 + rawtime.tv_usec;
+}
+
 void process_line(){
+    printf("PROCESS LINE: %04X 0x%04X\n", pc_r, mu[pc_r]);
+    long int current_time = get_usec();
+    while(last_tick + TICK_LENGTH > current_time){
+        current_time = get_usec();
+    }
+    last_tick = current_time;
     int ci = mu[pc_r] >> 12;
     int mem = mu[pc_r] & 0x0FFF;
     switch(ci){
@@ -327,10 +357,15 @@ void process_line(){
             higher_codes();
             break;
     }
+    //log_all();
 }
 
-int main(){
-    initialize("a.mano");
+int main(int argc, char *argv[]){
+    pthread_create(&input_thread, NULL, input_handler, NULL);
+
+    // argv[1] is filename
+    initialize(argv[1]);
+    last_tick = get_usec();
     while(1){
         if(pc_r >= MEM_SIZE){
             return 1;
