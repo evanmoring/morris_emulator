@@ -7,7 +7,19 @@
 
 int16_t mu[MEM_SIZE]; 
 
-int16_t handle_memory_line(char * full_string, char * asdf){
+struct Label {
+    char s[50];
+    int16_t address;
+};
+
+struct Labels {
+    struct Label arr[MEM_SIZE];
+    int length;
+};
+
+struct Labels labels;
+
+int16_t handle_memory_line(char * full_string){
     char inst_buf[4];
     char mem_buf[6];
     int16_t o;
@@ -33,11 +45,25 @@ int16_t handle_memory_line(char * full_string, char * asdf){
     if(!strcmp("BUN", inst_buf)){
         o = 0x5000;
     }
-    o += (int)strtol(mem_buf, NULL, 0);
+    int lab_flag = 0;        
+
+    // use label address if label, else use literal
+    for(int i = 0; i < labels.length; i++){
+        struct Label l = labels.arr[i];
+        if(!strcmp(mem_buf, l.s)){
+            o += l.address;
+            lab_flag = 1;
+        }
+    }
+    if(!lab_flag){
+        o += (int)strtol(mem_buf, NULL, 0);
+    }
+
     return o;
 }
 
 int main(int argc, char *argv[]){
+    labels.length = 0;
 
     if(argc != 3){
         printf("Takes two arguments: input file path and output filepath\n");
@@ -47,24 +73,50 @@ int main(int argc, char *argv[]){
     FILE *optr;
     // TODO validate file
     fptr = fopen(argv[1], "r");
-    if(!optr){
-        printf("\nCouldn't create file");
+    optr = fopen(argv[2], "wb");
+    if(!fptr){
+        printf("\nCouldn't read file\n");
         return 1;
     }
-    optr = fopen(argv[2], "wb");
+    if(!optr){
+        printf("\nCouldn't create file\n");
+        return 1;
+    }
     
     char buf[100];
     char inst_buf[4];
     char mem_add_buff[4];
     int16_t to_write;
     int counter = 0;
+    char cleaned_insts[MEM_SIZE][16];
     
-    //if(fptr == NULL){
-    //    return 1;
-    //}
-
+    if(fptr == NULL){
+        return 1;
+    }
+    // first pass, sort labels and instructions
+    int inst_index = 0;
     while(fgets(buf, 16, fptr) != NULL){
         memcpy(&inst_buf, &buf, 3);
+        strcpy (inst_buf + 3, "\0");
+        if(!strcmp(inst_buf, "LAB")){
+            struct Label *l = &labels.arr[labels.length];
+            strncpy(l->s, buf + 4, 12); 
+            l->address = inst_index;
+            labels.length ++;
+        } 
+        else if(!strcmp(inst_buf, "###")){
+            // skip comments
+            continue;
+        }
+        else{
+            memcpy(cleaned_insts[inst_index], buf, 16);
+            inst_index++;
+        }
+    }
+    printf("\n\nINSTRUCTIONS:\n");
+    for (int i =0; i < inst_index; i++){
+        printf("%s",cleaned_insts[i]);
+        memcpy(&inst_buf, cleaned_insts[i], 3);
         strcpy (inst_buf + 3, "\0");
         if(!strcmp(inst_buf, "CLA")){
             to_write = 0x6800;
@@ -115,7 +167,7 @@ int main(int argc, char *argv[]){
             to_write = 0x7100;
         }
         else{
-            to_write = handle_memory_line(buf, inst_buf);
+            to_write = handle_memory_line(cleaned_insts[i]);
         }
         fwrite(&to_write, sizeof(to_write), 1, optr);  
         counter ++;
